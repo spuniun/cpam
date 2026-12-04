@@ -266,14 +266,6 @@ would cost terabytes of transfer and change nothing.
   season therefore waits 76 days from the last activity of any kind, which is
   stricter than 76 days from the laggard's last view, never looser. 76 matches rule
   group 1 (`6566400` seconds).
-- **Light viewers are ignored by a host cron, not the rule.** Maintainerr has no
-  "watched at least N episodes" property, so `my_shows.yml` alone counts someone who
-  sampled one episode as a watcher who hasn't finished. `arrs/rules/add_light_viewer_seasons.py`
-  (daily 17:00, after the 16:00 rule run; log `/home/plex/maintainerr-light-viewers.log`)
-  manually adds a season to collection 2 when `/api/rules/test` passes section 0 and
-  every unfinished watcher saw fewer than 2 episodes (from Plex history). Manual entries
-  survive rule runs and get the same 14-day countdown. It never removes anything, so a
-  season it added stays even if a light viewer later watches more. `--dry-run` previews.
 - **The staleness date must be `lastViewedAt` (Plex id 7), never `sw_lastWatched`
   (13).** Despite the name, `sw_lastWatched` — "Newest episode view date" — is *not*
   the newest view. Both getters sort the season's history by episode index and return
