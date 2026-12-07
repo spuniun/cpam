@@ -1,3 +1,13 @@
+# Catch-all for requests whose SNI matches no vhost (bare-IP scans, wrong
+# names). Without it nginx falls back to the first block in this file and hands
+# out the *.cpam.tv origin cert plus the plex redirect, which names the domain
+# and the service to anyone probing the address. Rejecting the handshake sends
+# a TLS alert and no certificate. Cloudflare always sends the real hostname.
+server {
+        listen 172.20.20.250:443 ssl default_server;
+        ssl_reject_handshake on;
+}
+
 server {
         server_name plex.cpam.tv;
         include /etc/nginx/conf.d/common.include;

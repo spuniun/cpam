@@ -1,0 +1,16 @@
+# Loads the Cloudflare-only rules for 80/443 at boot.
+# Install: sudo ln -s /home/plex/cpam/firewall/cpam-edge.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now cpam-edge
+[Unit]
+Description=cpam edge firewall (80/443 from Cloudflare only)
+Before=nginx.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/home/plex/cpam/firewall/cpam-edge.sh
+ExecStop=/home/plex/cpam/firewall/cpam-edge.sh --remove
+
+[Install]
+WantedBy=multi-user.target

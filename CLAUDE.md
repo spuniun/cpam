@@ -20,7 +20,8 @@ repo runs locally — changes take effect only after being pulled to the server.
 | `infra/tautulli/monthly_stats.py` | Cron script: posts Tautulli's 30-day most-popular movies/TV to Discord as a compact ranked list (webhook) |
 | `nginx/sites-available/cpam.tv` | All `*.cpam.tv` vhosts (one server block per app) |
 | `nginx/conf-available/` | Shared includes: `common.include` (TLS/headers/AI-scraper guard), `ai-blocklist.conf`, `cloudflare.ips`, `theme-park.include`, `letsencrypt.include` |
-| `nginx/update-cloudflare-ips.sh` | Weekly cron: refresh `cloudflare.ips` from upstream, validate, reload nginx |
+| `nginx/update-cloudflare-ips.sh` | Weekly cron: refresh `cloudflare.ips` from upstream, validate, reload nginx, then reload the edge firewall |
+| `firewall/cpam-edge.sh` / `.service` | nftables table `inet cpam_edge`: 80/443 accepted only from Cloudflare ranges and private addresses, everything else dropped (see Nginx / edge) |
 | `podcasts/fetch_feed.py` | Monthly cron: download the free episodes of the podcast feeds in its `FEEDS` table into `/home/plex/local-sorted/Podcasts/<name>` before they age out of the feed (Hardcore History moves them into the paid archive); skips files already on disk |
 | `podcasts/abs_match.py` | Bulk-match Audiobookshelf podcast episodes to feed data by **episode number** (ABS's own quick match is a near-exact title search that misses filename-style tags); `--import` applies `podcasts/metadata/*.json` for episodes older than the feed |
 | `podcasts/metadata/` | Episode metadata scraped for shows whose feeds no longer list them: `hardcore_history.json` (dancarlin.com product pages, all 74 shows), `weird_medicine.json` (2015 libsyn feed + libsyn monthly archive + RiotCast pages via the Wayback Machine, 419 records incl. the PREMIUM sequence) |
@@ -542,6 +543,36 @@ is the only layer, and that's fine.
 - Everything is fronted by **Cloudflare**: nginx listens only on `172.20.20.250:443`
   with a Cloudflare origin cert (`CF_cpam.tv.pem`), and `cloudflare.ips` restores real
   client IPs (`$http_cf_connecting_ip` is used as `X-Real-IP` in proxy blocks).
+- **Only Cloudflare can reach nginx** — `firewall/cpam-edge.sh` loads one nftables
+  table (`inet cpam_edge`) that drops 80/443 on `eno1` unless the source is a
+  Cloudflare range or a private address (LAN, the routed `10.x` subnets, docker).
+  The router forwards 443 for every source, so before this a direct hit on the
+  public IP got the origin cert, and — worse — skipped Cloudflare Access: the
+  `manage.cpam.tv` / `*.opert.org` guards only test that `Cf-Access-Jwt-Assertion`
+  is non-empty, which anyone can send. Those guards are safe *only because* of
+  this table. The ranges come from `conf-available/cloudflare.ips` (one list;
+  `update-cloudflare-ips.sh` re-runs the script after a change), loaded at boot by
+  `cpam-edge.service` (symlinked into `/etc/systemd/system/`). `--list` shows the
+  table and checks the sets against the file, `--dry-run` validates, `--remove`
+  opens the ports again. **Never load it through `/etc/nftables.conf` /
+  `nftables.service`** — that file begins with `flush ruleset` and would wipe
+  Docker's and fail2ban's tables. Policy is accept and only those two ports are
+  filtered, so Plex, Docker and the LAN are untouched. Residual gap: a request
+  relayed through someone else's Cloudflare zone still arrives from a Cloudflare
+  IP; closing that needs Authenticated Origin Pulls or real JWT validation.
+- The first block in `sites-available/cpam.tv` is a `default_server` with
+  `ssl_reject_handshake on`: an unknown or missing SNI gets a TLS alert and no
+  certificate, instead of falling through to the first vhost. Keep it first-class
+  — do not give another block `default_server`.
+- **Nothing listens on 80** and the router no longer forwards it. The distro's
+  `/etc/nginx/conf.d/default.conf` (stock welcome page) is renamed
+  `default.conf.disabled`; a package upgrade may put it back.
+- **Public ports are 22, 443 and 44528 only.** Plex's remote-access port is
+  44528 on the router, mapped to 32400 here (`ManualPortMappingPort`); the
+  internal port is unchanged. If plex.tv keeps advertising an old port after a
+  change (`/myplex/account` shows `mappingState="waiting"`), re-`PUT` the pref to
+  make it re-publish. External checks have to run from another host (unitmonkey)
+  — hairpin NAT does not work from this box.
 - Every server block starts with `include /etc/nginx/conf.d/common.include;`
   (TLS, security headers, error pages). Follow that pattern for new subdomains.
 - Repo path is `conf-available/` but includes are referenced at

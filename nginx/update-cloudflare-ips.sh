@@ -250,6 +250,18 @@ if ! sudo systemctl reload nginx; then
 fi
 
 log "nginx reloaded"
+
+# The edge firewall admits 80/443 from these same ranges, so it has to follow.
+# A failure leaves the previous sets loaded: a newly added range stays blocked
+# until this is fixed, but nothing that worked before stops working.
+if "${SCRIPT_DIR}/../firewall/cpam-edge.sh" >/dev/null 2>&1; then
+    log "edge firewall reloaded"
+else
+    log "ERROR: edge firewall reload failed - old ranges still loaded"
+    notify "firewall: Cloudflare IP reload FAILED" \
+           "nginx has the new ranges but firewall/cpam-edge.sh failed; new edge ranges are blocked. See /home/plex/cpam-edge.log."
+fi
+
 notify "nginx: Cloudflare IPs updated" \
        "Added: ${ADDED:-none}
 Removed: ${REMOVED:-none}
