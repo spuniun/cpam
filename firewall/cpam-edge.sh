@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# cpam-edge.sh - Let only Cloudflare reach the web ports on this host
+# cpam-edge.sh - Let only Cloudflare reach the web ports, and only the LAN reach SSH
 #
 # Usage: ./cpam-edge.sh [--dry-run] [--list] [--remove] [--help]
 #   --dry-run   Print the ruleset and validate it without loading it
@@ -36,6 +36,11 @@ WAN_IF="eno1"
 
 # Ports only Cloudflare (and local networks) may reach
 WEB_PORTS="80, 443"
+
+# SSH is reached through the cloudflared tunnel (ssh.cpam.tv, behind Cloudflare
+# Access), which connects to sshd over loopback. Direct connections are only
+# for break-glass from local networks.
+SSH_PORT="22"
 
 # Never arrive from the internet through the NAT, so safe to allow outright:
 # the LAN, the other routed internal subnets and the docker bridges.
@@ -196,6 +201,13 @@ table inet ${TABLE} {
 
         # Drop rather than reject, so the ports read as filtered, not closed.
         iifname "${WAN_IF}" tcp dport { ${WEB_PORTS} } counter drop
+
+        # SSH: local networks only. Sessions that are already open keep
+        # working, so loading this never cuts off the shell that ran it.
+        iifname "${WAN_IF}" tcp dport ${SSH_PORT} ip saddr { ${LOCAL_V4} } accept
+        iifname "${WAN_IF}" tcp dport ${SSH_PORT} ip6 saddr { ${LOCAL_V6} } accept
+        iifname "${WAN_IF}" tcp dport ${SSH_PORT} ct state established,related accept
+        iifname "${WAN_IF}" tcp dport ${SSH_PORT} counter drop
     }
 }
 EOF
@@ -212,4 +224,4 @@ if [[ "$DRY_RUN" == "true" ]]; then
 fi
 
 nft_root -f "$RULESET"
-log "loaded table inet ${TABLE}: ports ${WEB_PORTS} limited to ${N4} v4 + ${N6} v6 Cloudflare ranges and local networks"
+log "loaded table inet ${TABLE}: ports ${WEB_PORTS} limited to ${N4} v4 + ${N6} v6 Cloudflare ranges and local networks; ${SSH_PORT} to local networks"

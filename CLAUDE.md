@@ -21,7 +21,7 @@ repo runs locally — changes take effect only after being pulled to the server.
 | `nginx/sites-available/cpam.tv` | All `*.cpam.tv` vhosts (one server block per app) |
 | `nginx/conf-available/` | Shared includes: `common.include` (TLS/headers/AI-scraper guard), `ai-blocklist.conf`, `cloudflare.ips`, `theme-park.include`, `letsencrypt.include` |
 | `nginx/update-cloudflare-ips.sh` | Weekly cron: refresh `cloudflare.ips` from upstream, validate, reload nginx, then reload the edge firewall |
-| `firewall/cpam-edge.sh` / `.service` | nftables table `inet cpam_edge`: 80/443 accepted only from Cloudflare ranges and private addresses, everything else dropped (see Nginx / edge) |
+| `firewall/cpam-edge.sh` / `.service` | nftables table `inet cpam_edge`: 80/443 accepted only from Cloudflare ranges and private addresses, 22 only from private addresses, everything else dropped (see Nginx / edge) |
 | `podcasts/fetch_feed.py` | Monthly cron: download the free episodes of the podcast feeds in its `FEEDS` table into `/home/plex/local-sorted/Podcasts/<name>` before they age out of the feed (Hardcore History moves them into the paid archive); skips files already on disk |
 | `podcasts/abs_match.py` | Bulk-match Audiobookshelf podcast episodes to feed data by **episode number** (ABS's own quick match is a near-exact title search that misses filename-style tags); `--import` applies `podcasts/metadata/*.json` for episodes older than the feed |
 | `podcasts/metadata/` | Episode metadata scraped for shows whose feeds no longer list them: `hardcore_history.json` (dancarlin.com product pages, all 74 shows), `weird_medicine.json` (2015 libsyn feed + libsyn monthly archive + RiotCast pages via the Wayback Machine, 419 records incl. the PREMIUM sequence) |
@@ -567,7 +567,20 @@ is the only layer, and that's fine.
 - **Nothing listens on 80** and the router no longer forwards it. The distro's
   `/etc/nginx/conf.d/default.conf` (stock welcome page) is renamed
   `default.conf.disabled`; a package upgrade may put it back.
-- **Public ports are 22, 443 and 44528 only.** Plex's remote-access port is
+- **SSH from outside goes through a Cloudflare Tunnel, not a port.** The
+  `cloudflared` service on the host (dashboard-managed tunnel `cpam-ssh`, token in
+  the systemd unit, not in this repo) publishes `ssh.cpam.tv` →
+  `ssh://localhost:22`, gated by a Cloudflare Access application that allows one
+  identity. Clients need `cloudflared` as a proxy command
+  (`cloudflared access ssh --hostname ssh.cpam.tv`; PuTTY: proxy type Local).
+  Tunnel logins show in sshd's log as coming from `127.0.0.1`. `cpam-edge.sh`
+  drops 22 on `eno1` except from private addresses, so a direct `ssh
+  172.20.20.250` from the LAN is the break-glass path if Cloudflare or
+  `cloudflared` is down — there is no other way in from outside. Existing
+  sessions are exempt (`ct state established`), so reloading the table never cuts
+  off the shell that ran it. sshd hardening lives in
+  `/etc/ssh/sshd_config.d/10-cpam.conf` (no root login, no X11, 3 auth tries).
+- **Public ports are 443 and 44528 only.** Plex's remote-access port is
   44528 on the router, mapped to 32400 here (`ManualPortMappingPort`); the
   internal port is unchanged. If plex.tv keeps advertising an old port after a
   change (`/myplex/account` shows `mappingState="waiting"`), re-`PUT` the pref to
