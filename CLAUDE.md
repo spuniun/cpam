@@ -11,7 +11,7 @@ repo runs locally — changes take effect only after being pulled to the server.
 | Path | Purpose |
 |---|---|
 | `arrs/docker-compose.yml` | Media-management stack (`cpam-arrs`): sonarr, radarr, preradarr, lidarr, listenarr, audiobookshelf, maintainerr |
-| `infra/docker-compose.yml` | Support stack (`cpam-infra`): sabnzbd, tautulli, wizarr, kometa, seerr, audiobot, doplarr, wrapperr, watchtower |
+| `infra/docker-compose.yml` | Support stack (`cpam-infra`): sabnzbd, tautulli, wizarr, kometa, seerr, audiobot, doplarr, tvdb-agent, wrapperr, watchtower |
 | `arrs/rules/` | Maintainerr rule groups exported as YAML (`720p_requests.yml`, `my_shows.yml`) — a readable mirror of what lives in Maintainerr's SQLite; edit here, then paste into the rule group's YAML import |
 | `arrs/scripts/` | Custom scripts run by the arrs; mounted read-only at `/scripts`. The preradarr pair keeps the Pre library stocked without hand-holding: `preradarr-add.sh` (seed preradarr when Radarr gains a not-yet-released movie) and `preradarr-cleanup.sh` (drop it again once Radarr imports the real release) |
 | `infra/audiobot/` | Custom Discord bot (locally built image): `/audiobooks` mints Wizarr invites for the audiobook library |
@@ -83,7 +83,8 @@ would cost terabytes of transfer and change nothing.
   `PUSHOVER_APP_TOKEN`, `PUSHOVER_USER_KEY` (kometa error digest), and the kometa
   Config Secrets: `KOMETA_PLEXTOKEN`, `KOMETA_TMDBKEY`, `KOMETA_TAUTULLIKEY`,
   `KOMETA_OMDBKEY`, `KOMETA_MDBLISTKEY`, `KOMETA_RADARRKEY`, `KOMETA_PRERADARRKEY`,
-  `KOMETA_SONARRKEY`. (No `KOMETA_TRAKT*` — Kometa no longer supports Trakt, see below.)
+  `KOMETA_SONARRKEY`, plus `TVDB_API_KEY` (TheTVDB v4), optional `TVDB_PIN`, and
+  `TVDB_AGENT_ADMIN_TOKEN` for tvdb-agent. (No `KOMETA_TRAKT*` — Kometa no longer supports Trakt, see below.)
   Don't hardcode UIDs or secrets into the compose files. Note there are **two**
   uncommitted env files, one per stack: the list above is `infra/.env`, while
   `arrs/.env` holds `PUID`/`PGID`/`TZ` plus `PRERADARR_API_KEY` and `PLEX_TOKEN`
@@ -444,6 +445,28 @@ would cost terabytes of transfer and change nothing.
   which has no feed at all). Re-run after a library rebuild:
   `abs_match.py` (live feeds, all three) then `--import podcasts/metadata/<show>.json <title>`;
   every run is idempotent and `--dry-run` shows the diff.
+- **tvdb-agent** (`ghcr.io/johnfawkes/tvdb-custom-agent`, infra stack) is a Plex
+  **custom metadata provider** (PMS ≥ 1.43) serving TV metadata from TheTVDB v4 —
+  the replacement for Plex's built-in TVDB support, which Plex is dropping. The
+  image is **pinned to a commit tag** (`sha-…`), not `:latest`: the repo was weeks
+  old with no releases when added (Dec 2026), so watchtower must not pull whatever
+  lands on main. Bump the sha by hand after reading the diff. Port is loopback-only
+  (`127.0.0.1:8000`; Plex runs on the host); no nginx vhost, the `/admin` page
+  (header `X-Admin-Token`) is reached from the box or over SSH. It reuses
+  `KOMETA_TMDBKEY` for TMDB ratings/ids; MDBList is left off so it does not eat
+  Kometa's daily quota. **No Plex token is given to the container** — the providers
+  were registered from the host with Plex's API rather than the agent's own
+  "Register in Plex": `POST /media/providers/metadata?uri=…` then
+  `POST /media/providers/metadata/group?title=…&primaryIdentifier=…`. Registered:
+  default / DVD / absolute order (providers 10–12, agent groups 8–10,
+  identifiers `tv.plex.agents.custom.tvdbcustomagent[.dvd|.absolute]`). Plex
+  caches a provider definition until it restarts. Data:
+  `/var/lib/plexmediaserver/.config/tvdb-agent/{data,config}`.
+  **No library uses it yet**, deliberately. Switching a library's agent re-matches
+  every show and changes every GUID, and Kometa cannot read this agent's GUIDs
+  until Kometa-Team/Kometa#3991 is in a release — switching the TV library before
+  then breaks its collections. First candidate is `Da Ali G Show (US)` (see Plex
+  metadata), once the legacy thetvdb agent actually goes away.
 - **watchtower** auto-updates all containers daily at 4am and prunes old images.
 - **wrapperr** has a known TODO: its config volume mapping (`/opt/wrapperr:/app/config`)
   must exist before cutover (see inline `FIX` comment).
