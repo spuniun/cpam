@@ -467,6 +467,19 @@ would cost terabytes of transfer and change nothing.
   until Kometa-Team/Kometa#3991 is in a release — switching the TV library before
   then breaks its collections. First candidate is `Da Ali G Show (US)` (see Plex
   metadata), once the legacy thetvdb agent actually goes away.
+  **A show can't be Fix-Matched to it inside a Plex Series library.** Plex fetches
+  an item's metadata through the *library's* agent group; an item whose GUID
+  belongs to a provider outside that group just logs `failed to find provider
+  group for item N` on every refresh and stays blank. Adding the TVDB provider as
+  a **secondary** in a group whose primary is Plex Series does not fix it either
+  (tested Dec 2026 on a throwaway library): Plex demands a result from the
+  primary — `Primary provider tv.plex.agents.series failed to return a result …,
+  skipping item` — and secondaries only add to it (a Plex-matched show gained a
+  `tvdbcustomagent://` Guid and nothing else). Making TVDB the primary would
+  re-GUID the whole library. So a show missing from Plex Series needs a library
+  whose agent *is* the TVDB one. Agent-group items are edited with
+  `PUT /media/providers/metadata/group/<id>/items/<providerId>?after=<itemId>`
+  (what Plex Web sends).
 - **watchtower** auto-updates all containers daily at 4am and prunes old images.
 - **wrapperr** has a known TODO: its config volume mapping (`/opt/wrapperr:/app/config`)
   must exist before cutover (see inline `FIX` comment).
