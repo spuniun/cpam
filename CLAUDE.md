@@ -317,6 +317,20 @@ would cost terabytes of transfer and change nothing.
   file at the best video, not audio or source pedigree. (Tried as a -1 `Quick WEB group`
   format; note that any negative format on `Any`/`1080p`/`Requests` also needs their
   `minFormatScore` lowered from 0, or it rejects the release instead of ranking it.)
+  **Radarr `Lossy audio` (+1 on `Any`/`1080p`/`Requests`, not 4K) is a grab-time
+  tiebreak only.** Nearly every stream downmixes to stereo, and lossless tracks are
+  dead weight: 1080p Bluray files with DTS-HD MA/TrueHD run 7.5–8.3 GB/hr vs 4.9–5.7
+  for DTS/AC3. Two release-title specs: a lossy codec is named (`DDPA?`, `DD+`, `DD5.1`,
+  `E?AC3`, `AAC`, `Opus`, `MP3`, bare `DTS`) **and** no lossless one is (`TrueHD`,
+  `DTS-HD`, `DTS-X`/`DTS:X`, `FLAC`, `L?PCM`; the negated spec is what stops `DTS` from
+  matching `DTS-HD.MA`). Existing files are scored on `sceneName` when Radarr has one,
+  else on the filename — and 883 lossy Bluray-1080p files score 0 because their
+  release title never named the audio (scene x264) or predates the current naming.
+  That is why `cutoffFormatScore` **stays 0**: at 1 those 883 become "cutoff unmet"
+  and get swapped sideways for any labelled release in RSS. So the format only
+  decides which release wins a grab or a quality upgrade; the ~500 existing lossless
+  files stay until something better *by quality* replaces them. Positive-only, so it
+  cannot loop (see the TrueHD note above).
 - **preradarr add** (`arrs/scripts/preradarr-add.sh`) is the other half of the
   preradarr pair: a Radarr **Custom Script** connection ("Preradarr Add", on
   **Movie Added** only) that copies a newly added movie into preradarr when the
