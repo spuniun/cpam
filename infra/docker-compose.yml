@@ -117,29 +117,6 @@ services:
       - seerr
     restart: unless-stopped
 
-  tvdb-agent:
-    # Plex custom metadata provider backed by TheTVDB v4 (needs PMS >= 1.43).
-    # Pinned to a commit: young third-party repo with no release tags, so
-    # watchtower must not auto-pull :latest. Bump the sha deliberately.
-    image: ghcr.io/johnfawkes/tvdb-custom-agent:sha-08aada2
-    container_name: tvdb-agent
-    user: ${PUID}:${PGID}
-    environment:
-      - TZ=${TZ:-America/New_York}
-      - TVDB_API_KEY=${TVDB_API_KEY}
-      - TVDB_PIN=${TVDB_PIN:-}
-      - ADMIN_TOKEN=${TVDB_AGENT_ADMIN_TOKEN}
-      - TMDB_API_KEY=${KOMETA_TMDBKEY}      # ratings + missing TMDB/IMDb ids
-      - PUBLIC_URL=http://127.0.0.1:8000    # as Plex (host) reaches it
-      # No PLEX_TOKEN: providers are registered from the host via Plex's API,
-      # so the token never enters this container.
-    volumes:
-      - /var/lib/plexmediaserver/.config/tvdb-agent/data:/data
-      - /var/lib/plexmediaserver/.config/tvdb-agent/config:/config
-    ports:
-      - 127.0.0.1:8000:8000                 # loopback only: Plex runs on the host
-    restart: unless-stopped
-
   wrapperr:
     image: ghcr.io/aunefyren/wrapperr:latest
     container_name: wrapperr
