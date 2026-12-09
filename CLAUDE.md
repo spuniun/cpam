@@ -311,17 +311,12 @@ would cost terabytes of transfer and change nothing.
   over the untouched `H265-BRAVERY` House of the Dragon S3, and would have ping-ponged
   back. Penalise only things that appear in both (group names, `AMZN`); for MediaInfo
   attributes use positive scores or none.
-  **Radarr `Quick WEB group` (-1, all four profiles) marks first-out WEB groups as
-  "grab, then replace".** It is a Release Group spec, `^(KyoGo)$` — add future groups
-  to the alternation. KyoGo is usually first to post, but until Dec 2026 every
-  same-quality swap to a better WEB-DL (e.g. BYNDR/SYNFM `MA` releases) was a manual
-  Interactive Search, because with all scores 0 an equal-quality release is never an
-  upgrade (`minUpgradeFormatScore` 1). At -1, any 0-scored release at the same quality
-  replaces it, and nothing then ping-pongs between two 0s. The score stays above the
-  4K profile's `DV without HDR10` (-5), so a KyoGo HDR10 release still outranks a DV-only
-  one. It needed `minFormatScore` -10 on `Any`/`1080p`/`Requests` too: at 0 the format
-  would *reject* KyoGo outright instead of grabbing it first. Group names are in both
-  release titles and the renamed file (`-{Release.Group}`), so it is loop-safe.
+  **No release-group penalty for first-out WEB groups (KyoGo etc.) — decided Dec 2026.**
+  A same-quality swap to a "better" WEB-DL bought nothing: every interim WEB-DL was
+  replaced by a Bluray-1080p within 1–8 weeks anyway, and the preference is smallest
+  file at the best video, not audio or source pedigree. (Tried as a -1 `Quick WEB group`
+  format; note that any negative format on `Any`/`1080p`/`Requests` also needs their
+  `minFormatScore` lowered from 0, or it rejects the release instead of ranking it.)
 - **preradarr add** (`arrs/scripts/preradarr-add.sh`) is the other half of the
   preradarr pair: a Radarr **Custom Script** connection ("Preradarr Add", on
   **Movie Added** only) that copies a newly added movie into preradarr when the
